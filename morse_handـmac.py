@@ -18,24 +18,25 @@ MORSE_DICT = {
     '----.': '9'
 }
 TEXT_TO_MORSE = {v: k for k, v in MORSE_DICT.items()}
-DASH_T, LETTER_P, FILTER_MS = 0.18, 0.22, 55
+
+DASH_T, LETTER_P, FILTER_MS = 0.14, 0.22, 35
 
 LANG = {
     "ar": {
-        "title": "AL_GOST | مفتاح شفرة مورس (macOS)",
-        "sub": "ITU-R M.1677-1  •  نقرة سريعة = ( • )   |   ضغطة مطولة شوي = ( ▬ )",
+        "title": "AL_GOST | مفتاح شفرة مورس السريع (macOS)",
+        "sub": "ITU-R M.1677-1  •  ضغطة سريعة = ( • )   |   ضغطة مطولة شوي = ( ▬ )",
         "btn": "English",
-        "idle": "اضغط على [ SPACE ] للكتابة\n\nنقرة سريعة = نقطة ( • )   |   ضغطة مطولة شوي = شرطة ( ▬ )\nيرسل الحرف تلقائياً بمجرد رفع يدك",
+        "idle": "اضغط على [ SPACE ] للكتابة السريعة\n\nضغطة سريعة = نقطة ( • )   |   ضغطة مطولة شوي = شرطة ( ▬ )\nيرسل الحرف تلقائياً وبسرعة بمجرد رفع يدك",
         "dot": "نقطة ( • )", "dash": "شرطة ( ▬ ) جاهزة!",
         "undo": "حذف (Backspace)", "clear": "مسح الكل (C)",
         "play": "عزف مورس (S)", "guide": "دليل ITU-R M.1677-1 الرسمي",
         "speed": "سرعة الإرسال:"
     },
     "en": {
-        "title": "AL_GOST | Spacebar Morse Key (macOS)",
+        "title": "AL_GOST | Fast Spacebar Morse Key (macOS)",
         "sub": "ITU-R M.1677-1  •  Quick Tap = ( • )   |   Short Hold = ( ▬ )",
         "btn": "عربي",
-        "idle": "Press [ SPACE ] to type\n\nQuick Tap = Dot ( • )   |   Short Hold = Dash ( ▬ )\nSends letter automatically upon release",
+        "idle": "Press [ SPACE ] for fast typing\n\nQuick Tap = Dot ( • )   |   Short Hold = Dash ( ▬ )\nSends letter automatically & fast upon release",
         "dot": "Dot ( • )", "dash": "Dash ( ▬ ) Ready!",
         "undo": "Undo (Backspace)", "clear": "Clear All (C)",
         "play": "Play Audio (S)", "guide": "ITU-R M.1677-1 Official Guide",
@@ -52,7 +53,7 @@ def make_wav(fn, dur, freq=850, vol=26000, sr=44100):
             wf.writeframesraw(struct.pack('<h', int(vol * env * math.sin(6.28318 * freq * i / sr))))
 
 DOT_W, DASH_W, WARM_W = "morse_dot.wav", "morse_dash.wav", "morse_warm.wav"
-make_wav(DOT_W, 0.035); make_wav(DASH_W, 0.11); make_wav(WARM_W, 0.01, vol=0)
+make_wav(DOT_W, 0.03); make_wav(DASH_W, 0.09); make_wav(WARM_W, 0.01, vol=0)
 subprocess.Popen(["afplay", WARM_W])
 
 fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
@@ -60,7 +61,7 @@ fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
 class MorseMacApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("AL_GOST - Glassmorphism Morse Key")
+        self.root.title("AL_GOST - Fast Glassmorphism Morse Key")
         w, h = 1100, 620
         x = (root.winfo_screenwidth() - w) // 2
         y = (root.winfo_screenheight() - h) // 2
@@ -104,7 +105,7 @@ class MorseMacApp:
         self.u_btn = tk.Button(self.root, text=t["undo"], command=self.undo, bg="#0F1F18", fg="black", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
         self.c_btn = tk.Button(self.root, text=t["clear"], command=self.clear, bg="#0F1F18", fg="black", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
         self.p_btn = tk.Button(self.root, text=t["play"], command=self.play_all, bg="#00E676", fg="black", font=("Arial", 11, "bold"), padx=14, pady=5, takefocus=0)
-        self.scale = tk.Scale(self.root, from_=0.14, to=0.45, resolution=0.01, orient="horizontal", bg="#08100C", fg="#FFD600", highlightthickness=0, troughcolor="#152B21", command=lambda v: setattr(self, 'letter_p', float(v)), takefocus=0)
+        self.scale = tk.Scale(self.root, from_=0.15, to=0.40, resolution=0.01, orient="horizontal", bg="#08100C", fg="#FFD600", highlightthickness=0, troughcolor="#152B21", command=lambda v: setattr(self, 'letter_p', float(v)), takefocus=0)
         self.scale.set(0.22)
 
         self.root.bind("<KeyPress-space>", self.sp_down)
@@ -134,11 +135,9 @@ class MorseMacApp:
             self.bg_photo = ImageTk.PhotoImage(base)
             self.canvas.create_image(0, 0, anchor="nw", image=self.bg_photo)
 
-        # العنوان العائم فوق الخلفية مباشرة
         self.canvas.create_text(w * 0.48, h * 0.045, text=t["title"], fill="#00E676", font=("Arial", 20, "bold"))
         self.canvas.create_text(w * 0.48, h * 0.095, text=t["sub"], fill="#B9F6CA", font=("Arial", 11, "bold"))
 
-        # إحداثيات الصناديق الزجاجية الشفافة
         b1 = (int(w * 0.025), int(h * 0.14), int(w * 0.59), int(h * 0.34))
         b2 = (int(w * 0.025), int(h * 0.36), int(w * 0.59), int(h * 0.80))
         b3 = (int(w * 0.61), int(h * 0.14), int(w * 0.975), int(h * 0.95))
@@ -155,22 +154,18 @@ class MorseMacApp:
             for rect in (b1, b2, b3):
                 self.canvas.create_rectangle(*rect, fill="#0D1712", outline="#00E676", width=2)
 
-        # نصوص الصندوق الأول (Morse & Text)
         self.m_txt = self.canvas.create_text(b1[0] + 16, b1[1] + 28, anchor="w", text=f"Morse: {fmt(self.morse)}", fill="#FFD600", font=("Arial", 20, "bold"))
         self.t_txt = self.canvas.create_text(b1[0] + 16, b1[1] + 74, anchor="w", text=f"Text:  {self.text}", fill="#00E676", font=("Menlo", 23, "bold"), width=(b1[2] - b1[0] - 32))
 
-        # نص لوحة النقر الزجاجية
         self.pad_tint = self.canvas.create_rectangle(*b2, fill="", outline="#00E676", width=2)
         self.pad_txt = self.canvas.create_text((b2[0] + b2[2]) / 2, (b2[1] + b2[3]) / 2, text=t["idle"], fill="#E8F5E9", font=("Arial", 14, "bold"), justify="center")
 
-        # دليل شفرة مورس داخل اللوح الزجاجي الأيمن
         self.canvas.create_text((b3[0] + b3[2]) / 2, b3[1] + 22, text=t["guide"], fill="#00E676", font=("Arial", 12, "bold"))
         cw, rh = (b3[2] - b3[0] - 20) / 3, (b3[3] - b3[1] - 50) / 12
         for idx, (ch, cd) in enumerate(TEXT_TO_MORSE.items()):
             r, c = idx % 12, idx // 12
             self.canvas.create_text(b3[0] + 14 + c * cw, b3[1] + 48 + r * rh, anchor="w", text=f"{ch}: {fmt(cd)}", fill=("#FFD600" if ch.isdigit() else "#E8F5E9"), font=("Arial", 11, "bold"))
 
-        # شريط السرعة والأزرار
         self.canvas.create_text(b2[0], h * 0.84, anchor="w", text=t["speed"], fill="#00E676", font=("Arial", 11, "bold"))
         self.l_btn.place(relx=0.975, rely=0.025, anchor="ne")
         self.scale.place(x=b2[0] + 115, y=int(h * 0.815), width=(b2[2] - b2[0] - 115))
@@ -198,6 +193,7 @@ class MorseMacApp:
 
     def sp_down(self, e):
         if self.r_timer: self.root.after_cancel(self.r_timer); self.r_timer = None
+        self.r_start = 0
         if not self.pressed: self.down()
 
     def sp_up(self, e):
@@ -206,6 +202,7 @@ class MorseMacApp:
 
     def down(self, e=None):
         if self.pressed: return
+        self.r_start = 0
         self.pressed, self.p_start = True, time.perf_counter()
         self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=4)
         self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["dot"], fill="#00E676")
@@ -232,9 +229,9 @@ class MorseMacApp:
             idle = now - self.r_start
             if self.morse and idle > self.letter_p:
                 self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = now; self.refresh()
-            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.5):
+            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.4):
                 self.text += " "; self.r_start = 0; self.refresh()
-        self.root.after(4, self.loop)
+        self.root.after(3, self.loop)
 
     def refresh(self):
         self.canvas.itemconfig(self.m_txt, text=f"Morse: {fmt(self.morse)}")
@@ -253,11 +250,11 @@ class MorseMacApp:
         if not txt: return
         def run():
             for ch in txt.upper():
-                if ch == " ": time.sleep(0.16)
+                if ch == " ": time.sleep(0.15)
                 elif ch in TEXT_TO_MORSE:
                     for s in TEXT_TO_MORSE[ch]:
                         subprocess.run(["afplay", DOT_W if s == "." else DASH_W]); time.sleep(0.02)
-                    time.sleep(0.07)
+                    time.sleep(0.06)
         threading.Thread(target=run, daemon=True).start()
 
 root = tk.Tk()
