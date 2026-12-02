@@ -1,5 +1,5 @@
 import tkinter as tk
-import time, winsound, threading, os
+import time, winsound, wave, math, struct, threading, os, random
 
 try:
     from PIL import Image, ImageTk, ImageEnhance, ImageDraw
@@ -44,13 +44,50 @@ LANG = {
     }
 }
 
-beep_async = lambda ms: threading.Thread(target=winsound.Beep, args=(850, ms), daemon=True).start()
+# صوت مفتاح مورس النحاسي الاحترافي (840Hz + نقرة ميكانيكية + صدى راديو ناعم)
+def make_tiktok_cw_wav(fn, dur, freq=840, vol=24500, sr=44100):
+    tail = 0.045 if vol > 0 else 0.0
+    n_tone = int(sr * dur)
+    n_total = int(sr * (dur + tail))
+    fade = int(sr * 0.004)
+    click_len = int(sr * 0.005)
+    random.seed(42)
+    with wave.open(fn, 'w') as wf:
+        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+        for i in range(n_total):
+            t = i / sr
+            if i < n_tone:
+                if i < fade:
+                    env = i / fade
+                elif i > n_tone - fade:
+                    env = (n_tone - i) / fade
+                else:
+                    env = 1.0
+            else:
+                decay = (i - n_tone) / max(1, (n_total - n_tone))
+                env = 0.22 * ((1.0 - decay) ** 2.5)
+
+            tone = math.sin(6.283185 * freq * t) + 0.12 * math.sin(6.283185 * (freq * 2) * t)
+            click = 0.0
+            if i < click_len:
+                click = 0.35 * (1 - i / click_len) * math.sin(6.283185 * 2400 * t)
+            elif 0 <= (i - (n_tone - click_len)) < click_len:
+                pos = i - (n_tone - click_len)
+                click = 0.25 * (1 - pos / click_len) * math.sin(6.283185 * 1900 * t)
+
+            val = max(-32000, min(32000, int(vol * (env * tone + click))))
+            wf.writeframesraw(struct.pack('<h', val))
+
+DOT_W, DASH_W = "morse_tt_dit.wav", "morse_tt_dah.wav"
+make_tiktok_cw_wav(DOT_W, 0.055)
+make_tiktok_cw_wav(DASH_W, 0.175)
+
 fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
 
 class MorseWindowsApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("AL_GOST - Fast Glassmorphism Morse Key (Windows)")
+        self.root.title("AL_GOST - Pro Glassmorphism Morse Key (Windows)")
         w, h = 1100, 620
         x = (root.winfo_screenwidth() - w) // 2
         y = (root.winfo_screenheight() - h) // 2
@@ -203,7 +240,7 @@ class MorseWindowsApp:
         dur = (now - self.p_start) - (FILTER_MS / 1000.0)
         self.r_start = now
         sym = "." if dur < DASH_T else "-"
-        beep_async(30 if sym == "." else 90)
+        winsound.PlaySound(DOT_W if sym == "." else DASH_W, winsound.SND_FILENAME | winsound.SND_ASYNC)
         self.morse += sym
         self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=2)
         self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["idle"], fill="#E8F5E9")
@@ -239,11 +276,12 @@ class MorseWindowsApp:
         if not txt: return
         def run():
             for ch in txt.upper():
-                if ch == " ": time.sleep(0.15)
+                if ch == " ": time.sleep(0.18)
                 elif ch in TEXT_TO_MORSE:
                     for s in TEXT_TO_MORSE[ch]:
-                        winsound.Beep(850, 30 if s == "." else 90); time.sleep(0.02)
-                    time.sleep(0.06)
+                        winsound.PlaySound(DOT_W if s == "." else DASH_W, winsound.SND_FILENAME)
+                        time.sleep(0.03)
+                    time.sleep(0.08)
         threading.Thread(target=run, daemon=True).start()
 
 root = tk.Tk()
