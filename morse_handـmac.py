@@ -304,3 +304,4 @@ class MorseMacApp:
 root = tk.Tk()
 MorseMacApp(root)
 root.mainloop()
+
