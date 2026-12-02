@@ -29,10 +29,6 @@
    ```bash
    pip install pillow
    ```
-   *(إذا ظهرت رسالة تفيد بأن `pip` غير معروف، استخدم هذا الأمر البديل)*:
-   ```bash
-   python -m pip install pillow
-   ```
 2. من القائمة الجانبية في VS Code افتح ملف **`morse_windows.py`** واضغط زر التشغيل **`▶`**، أو اكتب في التيرمينال:
    ```bash
    python morse_windows.py
@@ -43,18 +39,40 @@
    ```bash
    pip3 install pillow
    ```
-   *(ملاحظة هامة: إذا ظهرت رسالة خطأ حمراء بعنوان `externally-managed-environment`، نفّذ هذا الأمر لتثبيتها لحسابك بأمان)*:
-   ```bash
-   pip3 install --user --break-system-packages pillow
-   ```
-2. *(لمستخدمي Homebrew فقط)*: إذا ظهرت رسالة `No module named '_tkinter'` عند التشغيل، نفّذ هذا الأمر لمرة واحدة لتفعيل الواجهة:
-   ```bash
-   brew install python-tk
-   ```
-3. من القائمة الجانبية في VS Code افتح ملف **`morse_mac.py`** واضغط زر التشغيل **`▶`**، أو اكتب في التيرمينال:
+2. من القائمة الجانبية في VS Code افتح ملف **`morse_mac.py`** واضغط زر التشغيل **`▶`**، أو اكتب في التيرمينال:
    ```bash
    python3 morse_mac.py
    ```
+
+---
+
+## 🛠️ حل المشاكل الشائعة (Troubleshooting)
+
+إذا واجهت أي رسالة خطأ أثناء التثبيت أو التشغيل في VS Code، اتبع الحل المناسب لحالتك:
+
+* **1. خطأ `externally-managed-environment` عند تثبيت `pillow` على الماك:**
+  نفّذ هذا الأمر لتثبيت المكتبة لحسابك بأمان دون تعارض مع نظام الماك:
+  ```bash
+  pip3 install --user --break-system-packages pillow
+  ```
+
+* **2. المكتبة مثبتة لكن VS Code يقول `No module named 'PIL'` أو `No module named '_tkinter'`:**
+  هذا يعني أن VS Code يشغّل نسخة بايثون مختلفة عن النسخة التي ثبّت فيها المكتبة (مثلاً `3.14` بدلاً من `3.15`):
+  - **الحل من داخل VS Code:** اضغط **`Cmd + Shift + P`** (في الماك) أو **`Ctrl + Shift + P`** (في ويندوز)، واكتب **`Python: Select Interpreter`**، ثم اختر نسخة بايثون التي ثبتّ فيها المكتبات.
+  - **أو ثبّت واجهة `tkinter` لنفس رقم إصدار بايثون لديك (على الماك):**
+    ```bash
+    brew install python-tk@3.14
+    ```
+    *(استبدل `3.14` برقم إصدار بايثون الظاهر لديك في VS Code).*
+
+* **3. خطأ `pip is not recognized` على ويندوز:**
+  استخدم الأمر البديل التالي لتثبيت المكتبة:
+  ```bash
+  python -m pip install pillow
+  ```
+
+* **4. عدم ظهور صورة الخلفية (`bg.png`):**
+  تأكد من فتح **مجلد المشروع كاملاً** (`Open Folder`) في VS Code وليس فتح ملف `.py` بمفرده، وتأكد من وجود صورة **`bg.png`** بجانب الكود.
 
 ---
 
@@ -81,5 +99,6 @@
 
 ---
 **Developed by AL_GOST** | Standard: **ITU-R M.1677-1**
+
 
 **Developed by AL_GOST** | Standard: **ITU-R M.1677-1**
