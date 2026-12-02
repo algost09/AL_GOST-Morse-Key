@@ -24,7 +24,7 @@ MORSE_DICT = {
 }
 TEXT_TO_MORSE = {v: k for k, v in MORSE_DICT.items()}
 
-DASH_T, LETTER_P = 0.12, 0.22
+DASH_T, LETTER_P = 0.12, 0.26
 
 LANG = {
     "ar": {
