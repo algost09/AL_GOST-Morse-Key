@@ -18,24 +18,25 @@ MORSE_DICT = {
     '----.': '9'
 }
 TEXT_TO_MORSE = {v: k for k, v in MORSE_DICT.items()}
-DASH_T, LETTER_P, FILTER_MS = 0.18, 0.22, 55
+
+DASH_T, LETTER_P, FILTER_MS = 0.14, 0.22, 35
 
 LANG = {
     "ar": {
-        "title": "AL_GOST | مفتاح شفرة مورس (Windows)",
-        "sub": "ITU-R M.1677-1  •  نقرة سريعة = ( • )   |   ضغطة مطولة شوي = ( ▬ )",
+        "title": "AL_GOST | مفتاح شفرة مورس السريع (Windows)",
+        "sub": "ITU-R M.1677-1  •  ضغطة سريعة = ( • )   |   ضغطة مطولة شوي = ( ▬ )",
         "btn": "English",
-        "idle": "اضغط على [ SPACE ] للكتابة\n\nنقرة سريعة = نقطة ( • )   |   ضغطة مطولة شوي = شرطة ( ▬ )\nيرسل الحرف تلقائياً بمجرد رفع يدك",
+        "idle": "اضغط على [ SPACE ] للكتابة السريعة\n\nضغطة سريعة = نقطة ( • )   |   ضغطة مطولة شوي = شرطة ( ▬ )\nيرسل الحرف تلقائياً وبسرعة بمجرد رفع يدك",
         "dot": "نقطة ( • )", "dash": "شرطة ( ▬ ) جاهزة!",
         "undo": "حذف (Backspace)", "clear": "مسح الكل (C)",
         "play": "عزف مورس (S)", "guide": "دليل ITU-R M.1677-1 الرسمي",
         "speed": "سرعة الإرسال:"
     },
     "en": {
-        "title": "AL_GOST | Spacebar Morse Key (Windows)",
+        "title": "AL_GOST | Fast Spacebar Morse Key (Windows)",
         "sub": "ITU-R M.1677-1  •  Quick Tap = ( • )   |   Short Hold = ( ▬ )",
         "btn": "عربي",
-        "idle": "Press [ SPACE ] to type\n\nQuick Tap = Dot ( • )   |   Short Hold = Dash ( ▬ )\nSends letter automatically upon release",
+        "idle": "Press [ SPACE ] for fast typing\n\nQuick Tap = Dot ( • )   |   Short Hold = Dash ( ▬ )\nSends letter automatically & fast upon release",
         "dot": "Dot ( • )", "dash": "Dash ( ▬ ) Ready!",
         "undo": "Undo (Backspace)", "clear": "Clear All (C)",
         "play": "Play Audio (S)", "guide": "ITU-R M.1677-1 Official Guide",
@@ -49,7 +50,7 @@ fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
 class MorseWindowsApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("AL_GOST - Glassmorphism Morse Key (Windows)")
+        self.root.title("AL_GOST - Fast Glassmorphism Morse Key (Windows)")
         w, h = 1100, 620
         x = (root.winfo_screenwidth() - w) // 2
         y = (root.winfo_screenheight() - h) // 2
@@ -93,7 +94,7 @@ class MorseWindowsApp:
         self.u_btn = tk.Button(self.root, text=t["undo"], command=self.undo, bg="#0F1F18", fg="white", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
         self.c_btn = tk.Button(self.root, text=t["clear"], command=self.clear, bg="#0F1F18", fg="white", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
         self.p_btn = tk.Button(self.root, text=t["play"], command=self.play_all, bg="#00E676", fg="black", font=("Arial", 11, "bold"), padx=14, pady=5, takefocus=0)
-        self.scale = tk.Scale(self.root, from_=0.14, to=0.45, resolution=0.01, orient="horizontal", bg="#08100C", fg="#FFD600", highlightthickness=0, troughcolor="#152B21", command=lambda v: setattr(self, 'letter_p', float(v)), takefocus=0)
+        self.scale = tk.Scale(self.root, from_=0.15, to=0.40, resolution=0.01, orient="horizontal", bg="#08100C", fg="#FFD600", highlightthickness=0, troughcolor="#152B21", command=lambda v: setattr(self, 'letter_p', float(v)), takefocus=0)
         self.scale.set(0.22)
 
         self.root.bind("<KeyPress-space>", self.sp_down)
@@ -181,6 +182,7 @@ class MorseWindowsApp:
 
     def sp_down(self, e):
         if self.r_timer: self.root.after_cancel(self.r_timer); self.r_timer = None
+        self.r_start = 0
         if not self.pressed: self.down()
 
     def sp_up(self, e):
@@ -189,6 +191,7 @@ class MorseWindowsApp:
 
     def down(self, e=None):
         if self.pressed: return
+        self.r_start = 0
         self.pressed, self.p_start = True, time.perf_counter()
         self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=4)
         self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["dot"], fill="#00E676")
@@ -200,7 +203,7 @@ class MorseWindowsApp:
         dur = (now - self.p_start) - (FILTER_MS / 1000.0)
         self.r_start = now
         sym = "." if dur < DASH_T else "-"
-        beep_async(35 if sym == "." else 110)
+        beep_async(30 if sym == "." else 90)
         self.morse += sym
         self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=2)
         self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["idle"], fill="#E8F5E9")
@@ -215,9 +218,9 @@ class MorseWindowsApp:
             idle = now - self.r_start
             if self.morse and idle > self.letter_p:
                 self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = now; self.refresh()
-            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.5):
+            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.4):
                 self.text += " "; self.r_start = 0; self.refresh()
-        self.root.after(4, self.loop)
+        self.root.after(3, self.loop)
 
     def refresh(self):
         self.canvas.itemconfig(self.m_txt, text=f"Morse: {fmt(self.morse)}")
@@ -236,11 +239,11 @@ class MorseWindowsApp:
         if not txt: return
         def run():
             for ch in txt.upper():
-                if ch == " ": time.sleep(0.16)
+                if ch == " ": time.sleep(0.15)
                 elif ch in TEXT_TO_MORSE:
                     for s in TEXT_TO_MORSE[ch]:
-                        winsound.Beep(850, 35 if s == "." else 110); time.sleep(0.02)
-                    time.sleep(0.07)
+                        winsound.Beep(850, 30 if s == "." else 90); time.sleep(0.02)
+                    time.sleep(0.06)
         threading.Thread(target=run, daemon=True).start()
 
 root = tk.Tk()
