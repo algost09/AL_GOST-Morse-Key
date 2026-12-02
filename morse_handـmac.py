@@ -19,7 +19,7 @@ MORSE_DICT = {
 }
 TEXT_TO_MORSE = {v: k for k, v in MORSE_DICT.items()}
 
-DASH_T, LETTER_P, FILTER_MS = 0.14, 0.22, 35
+DASH_T, LETTER_P, FILTER_MS = 0.14, 0.26, 35
 
 LANG = {
     "ar": {
@@ -260,3 +260,4 @@ class MorseMacApp:
 root = tk.Tk()
 MorseMacApp(root)
 root.mainloop()
+
