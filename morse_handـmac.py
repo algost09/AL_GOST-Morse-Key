@@ -1,5 +1,11 @@
 import tkinter as tk
-import time, subprocess, wave, math, struct, threading
+import time, subprocess, wave, math, struct, threading, os
+
+try:
+    from PIL import Image, ImageTk, ImageEnhance, ImageDraw
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 MORSE_DICT = {
     '.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E',
@@ -12,116 +18,183 @@ MORSE_DICT = {
     '----.': '9'
 }
 TEXT_TO_MORSE = {v: k for k, v in MORSE_DICT.items()}
-DASH_T, LETTER_P, WORD_P, FILTER_MS = 0.14, 0.32, 0.80, 65
+DASH_T, LETTER_P, FILTER_MS = 0.18, 0.22, 55
 
 LANG = {
     "ar": {
-        "title": "AL_GOST | مفتاح شفرة مورس عبر زر المسافة (macOS)",
-        "sub": "المعيار الدولي المعتمد: ITU-R M.1677-1 (الاتحاد الدولي للاتصالات)",
+        "title": "AL_GOST | مفتاح شفرة مورس (macOS)",
+        "sub": "ITU-R M.1677-1  •  نقرة سريعة = ( • )   |   ضغطة مطولة شوي = ( ▬ )",
         "btn": "English",
-        "idle": "اضغط على [ SPACE ] للكتابة التلقائية السريعة\n\nنقر سريع = نقطة ( • )  |  ضغطة مطولة قليلاً = شرطة ( ▬ )\nيتم إرسال الحرف تلقائياً بمجرد رفع إصبعك",
-        "dot": "نقطة ( • ) ...", "dash": "شرطة ( ▬ ) جاهزة!",
-        "undo": "حذف آخر حرف (Backspace)", "clear": "مسح الكل (C)",
-        "play": "عزف النص بصوت مورس (S)", "guide": "دليل ITU-R M.1677-1 الرسمي"
+        "idle": "اضغط على [ SPACE ] للكتابة\n\nنقرة سريعة = نقطة ( • )   |   ضغطة مطولة شوي = شرطة ( ▬ )\nيرسل الحرف تلقائياً بمجرد رفع يدك",
+        "dot": "نقطة ( • )", "dash": "شرطة ( ▬ ) جاهزة!",
+        "undo": "حذف (Backspace)", "clear": "مسح الكل (C)",
+        "play": "عزف مورس (S)", "guide": "دليل ITU-R M.1677-1 الرسمي",
+        "speed": "سرعة الإرسال:"
     },
     "en": {
-        "title": "AL_GOST | Spacebar Morse Code Key (macOS)",
-        "sub": "International Standard: ITU-R M.1677-1 (International Telecommunication Union)",
+        "title": "AL_GOST | Spacebar Morse Key (macOS)",
+        "sub": "ITU-R M.1677-1  •  Quick Tap = ( • )   |   Short Hold = ( ▬ )",
         "btn": "عربي",
-        "idle": "Press [ SPACE ] for fast automatic typing\n\nShort Tap = Dot ( • )  |  Short Hold = Dash ( ▬ )\nCharacter is sent automatically upon release",
-        "dot": "Dot ( • ) ...", "dash": "Dash ( ▬ ) Ready!",
-        "undo": "Undo Last (Backspace)", "clear": "Clear All (C)",
-        "play": "Play Morse Audio (S)", "guide": "ITU-R M.1677-1 Official Guide"
+        "idle": "Press [ SPACE ] to type\n\nQuick Tap = Dot ( • )   |   Short Hold = Dash ( ▬ )\nSends letter automatically upon release",
+        "dot": "Dot ( • )", "dash": "Dash ( ▬ ) Ready!",
+        "undo": "Undo (Backspace)", "clear": "Clear All (C)",
+        "play": "Play Audio (S)", "guide": "ITU-R M.1677-1 Official Guide",
+        "speed": "Send Delay:"
     }
 }
 
-def make_wav(fn, dur, freq=800, sr=44100):
-    n, f = int(sr * dur), int(sr * 0.004)
+def make_wav(fn, dur, freq=850, vol=26000, sr=44100):
+    n, f = int(sr * dur), int(sr * 0.003)
     with wave.open(fn, 'w') as wf:
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
         for i in range(n):
             env = i / f if i < f else ((n - i) / f if i > n - f else 1.0)
-            wf.writeframesraw(struct.pack('<h', int(26000 * env * math.sin(6.28318 * freq * i / sr))))
+            wf.writeframesraw(struct.pack('<h', int(vol * env * math.sin(6.28318 * freq * i / sr))))
 
-DOT_W, DASH_W = "morse_dot.wav", "morse_dash.wav"
-make_wav(DOT_W, 0.045); make_wav(DASH_W, 0.14)
+DOT_W, DASH_W, WARM_W = "morse_dot.wav", "morse_dash.wav", "morse_warm.wav"
+make_wav(DOT_W, 0.035); make_wav(DASH_W, 0.11); make_wav(WARM_W, 0.01, vol=0)
+subprocess.Popen(["afplay", WARM_W])
+
 fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
 
 class MorseMacApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("AL_GOST - macOS Morse Key (ITU-R M.1677-1)")
-        w, h = 1060, 540
+        self.root.title("AL_GOST - Glassmorphism Morse Key")
+        w, h = 1100, 620
         x = (root.winfo_screenwidth() - w) // 2
         y = (root.winfo_screenheight() - h) // 2
         root.geometry(f"{w}x{h}+{x}+{y}")
-        root.configure(bg="#141414")
+        root.minsize(940, 540)
+        root.configure(bg="#050807")
 
         self.lang, self.pressed, self.p_start, self.r_start, self.r_timer = "ar", False, 0, 0, None
-        self.morse, self.text = "", ""
+        self.morse, self.text, self.letter_p = "", "", LETTER_P
+        self.orig_img, self.bg_photo, self.last_size = None, None, (0, 0)
+        self.glass_refs = {}
+
+        self.canvas = tk.Canvas(self.root, bg="#050807", highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+
+        self.load_image()
         self.build_ui()
+        self.root.bind("<Configure>", self.on_resize)
+        self.root.focus_force()
         self.loop()
 
+    def load_image(self):
+        if not HAS_PIL: return
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        for f in os.listdir(base_dir):
+            if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                img = Image.open(os.path.join(base_dir, f)).convert("RGBA")
+                self.orig_img = ImageEnhance.Brightness(img).enhance(0.85)
+                break
+
+    def make_glass_panel(self, base_img, x1, y1, x2, y2, alpha=145, border="#00E676"):
+        crop = base_img.crop((x1, y1, x2, y2)).convert("RGBA")
+        overlay = Image.new("RGBA", crop.size, (8, 16, 12, alpha))
+        glass = Image.alpha_composite(crop, overlay)
+        draw = ImageDraw.Draw(glass)
+        draw.rectangle([0, 0, glass.width - 1, glass.height - 1], outline=border, width=2)
+        return ImageTk.PhotoImage(glass)
     def build_ui(self):
         t = LANG[self.lang]
-        top = tk.Frame(self.root, bg="#141414")
-        top.pack(fill="x", padx=18, pady=(10, 2))
-        self.l_btn = tk.Button(top, text=t["btn"], command=self.toggle_lang, font=("Arial", 12, "bold"), bg="#00838F", fg="black", padx=12, pady=3, takefocus=0)
-        self.l_btn.pack(side="right")
-        self.h_lbl = tk.Label(top, text=t["title"], font=("Arial", 18, "bold"), bg="#141414", fg="#00E5FF")
-        self.h_lbl.pack()
-        self.s_lbl = tk.Label(self.root, text=t["sub"], font=("Arial", 11), bg="#141414", fg="#90A4AE")
-        self.s_lbl.pack(pady=(0, 6))
-
-        main = tk.Frame(self.root, bg="#141414")
-        main.pack(fill="both", expand=True, padx=18, pady=6)
-        left = tk.Frame(main, bg="#141414")
-        left.pack(side="left", fill="both", expand=True, padx=(0, 14))
-
-        box = tk.Frame(left, bg="#1F1F1F", padx=14, pady=12)
-        box.pack(fill="x", pady=(0, 12))
-        self.m_lbl = tk.Label(box, text="Morse: ", font=("Arial", 20, "bold"), bg="#1F1F1F", fg="#FFD600", anchor="w")
-        self.m_lbl.pack(fill="x")
-        self.t_lbl = tk.Label(box, text="Text:  ", font=("Menlo", 22, "bold"), bg="#1F1F1F", fg="#00E676", anchor="w", wraplength=460, justify="left")
-        self.t_lbl.pack(fill="x", pady=(8, 0))
-
-        self.pad = tk.Label(left, text=t["idle"], font=("Arial", 14, "bold"), bg="#263238", fg="#ECEFF1", relief="ridge", bd=3)
-        self.pad.pack(fill="both", expand=True)
+        self.l_btn = tk.Button(self.root, text=t["btn"], command=self.toggle_lang, font=("Arial", 12, "bold"), bg="#00E676", fg="black", padx=14, pady=3, bd=0, takefocus=0)
+        self.u_btn = tk.Button(self.root, text=t["undo"], command=self.undo, bg="#0F1F18", fg="black", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
+        self.c_btn = tk.Button(self.root, text=t["clear"], command=self.clear, bg="#0F1F18", fg="black", font=("Arial", 11, "bold"), padx=12, pady=5, takefocus=0)
+        self.p_btn = tk.Button(self.root, text=t["play"], command=self.play_all, bg="#00E676", fg="black", font=("Arial", 11, "bold"), padx=14, pady=5, takefocus=0)
+        self.scale = tk.Scale(self.root, from_=0.14, to=0.45, resolution=0.01, orient="horizontal", bg="#08100C", fg="#FFD600", highlightthickness=0, troughcolor="#152B21", command=lambda v: setattr(self, 'letter_p', float(v)), takefocus=0)
+        self.scale.set(0.22)
 
         self.root.bind("<KeyPress-space>", self.sp_down)
         self.root.bind("<KeyRelease-space>", self.sp_up)
-        self.pad.bind("<ButtonPress-1>", self.down)
-        self.pad.bind("<ButtonRelease-1>", self.up)
-
-        btns = tk.Frame(left, bg="#141414")
-        btns.pack(fill="x", pady=(10, 0))
-        self.u_btn = tk.Button(btns, text=t["undo"], command=self.undo, bg="#37474F", fg="black", padx=10, pady=5, takefocus=0)
-        self.u_btn.pack(side="left", padx=(0, 6))
-        self.c_btn = tk.Button(btns, text=t["clear"], command=self.clear, bg="#37474F", fg="black", padx=10, pady=5, takefocus=0)
-        self.c_btn.pack(side="left", padx=(0, 6))
-        self.p_btn = tk.Button(btns, text=t["play"], command=self.play_all, bg="#00838F", fg="black", padx=10, pady=5, takefocus=0)
-        self.p_btn.pack(side="right")
-
+        self.root.bind("<Return>", self.instant_send)
+        self.root.bind("<Right>", self.instant_send)
         self.root.bind("<BackSpace>", lambda e: self.undo())
-        self.root.bind("c", lambda e: self.clear())
-        self.root.bind("s", lambda e: self.play_all())
+        self.root.bind("c", lambda e: self.clear()); self.root.bind("C", lambda e: self.clear())
+        self.root.bind("s", lambda e: self.play_all()); self.root.bind("S", lambda e: self.play_all())
+        self.canvas.bind("<ButtonPress-1>", self.on_pad_click)
+        self.canvas.bind("<ButtonRelease-1>", self.up)
 
-        guide = tk.Frame(main, bg="#1E1E1E", padx=14, pady=10)
-        guide.pack(side="right", fill="y")
-        self.g_lbl = tk.Label(guide, text=t["guide"], font=("Arial", 12, "bold"), bg="#1E1E1E", fg="#00E5FF")
-        self.g_lbl.pack(pady=(0, 8))
-        grid = tk.Frame(guide, bg="#1E1E1E")
-        grid.pack()
+    def on_resize(self, e):
+        if e.widget != self.root: return
+        w, h = e.width, e.height
+        if (w, h) == self.last_size or w < 100 or h < 100: return
+        self.last_size = (w, h)
+        self.redraw(w, h)
+
+    def redraw(self, w=None, h=None):
+        if not w: w, h = self.root.winfo_width(), self.root.winfo_height()
+        self.canvas.delete("all")
+        t = LANG[self.lang]
+        base = None
+        if self.orig_img and HAS_PIL:
+            base = self.orig_img.resize((w, h), Image.Resampling.LANCZOS)
+            self.bg_photo = ImageTk.PhotoImage(base)
+            self.canvas.create_image(0, 0, anchor="nw", image=self.bg_photo)
+
+        # العنوان العائم فوق الخلفية مباشرة
+        self.canvas.create_text(w * 0.48, h * 0.045, text=t["title"], fill="#00E676", font=("Arial", 20, "bold"))
+        self.canvas.create_text(w * 0.48, h * 0.095, text=t["sub"], fill="#B9F6CA", font=("Arial", 11, "bold"))
+
+        # إحداثيات الصناديق الزجاجية الشفافة
+        b1 = (int(w * 0.025), int(h * 0.14), int(w * 0.59), int(h * 0.34))
+        b2 = (int(w * 0.025), int(h * 0.36), int(w * 0.59), int(h * 0.80))
+        b3 = (int(w * 0.61), int(h * 0.14), int(w * 0.975), int(h * 0.95))
+        self.pad_rect = b2
+
+        if base:
+            self.glass_refs["p1"] = self.make_glass_panel(base, *b1, alpha=145)
+            self.glass_refs["p2"] = self.make_glass_panel(base, *b2, alpha=125)
+            self.glass_refs["p3"] = self.make_glass_panel(base, *b3, alpha=150)
+            self.canvas.create_image(b1[0], b1[1], anchor="nw", image=self.glass_refs["p1"])
+            self.pad_img_id = self.canvas.create_image(b2[0], b2[1], anchor="nw", image=self.glass_refs["p2"])
+            self.canvas.create_image(b3[0], b3[1], anchor="nw", image=self.glass_refs["p3"])
+        else:
+            for rect in (b1, b2, b3):
+                self.canvas.create_rectangle(*rect, fill="#0D1712", outline="#00E676", width=2)
+
+        # نصوص الصندوق الأول (Morse & Text)
+        self.m_txt = self.canvas.create_text(b1[0] + 16, b1[1] + 28, anchor="w", text=f"Morse: {fmt(self.morse)}", fill="#FFD600", font=("Arial", 20, "bold"))
+        self.t_txt = self.canvas.create_text(b1[0] + 16, b1[1] + 74, anchor="w", text=f"Text:  {self.text}", fill="#00E676", font=("Menlo", 23, "bold"), width=(b1[2] - b1[0] - 32))
+
+        # نص لوحة النقر الزجاجية
+        self.pad_tint = self.canvas.create_rectangle(*b2, fill="", outline="#00E676", width=2)
+        self.pad_txt = self.canvas.create_text((b2[0] + b2[2]) / 2, (b2[1] + b2[3]) / 2, text=t["idle"], fill="#E8F5E9", font=("Arial", 14, "bold"), justify="center")
+
+        # دليل شفرة مورس داخل اللوح الزجاجي الأيمن
+        self.canvas.create_text((b3[0] + b3[2]) / 2, b3[1] + 22, text=t["guide"], fill="#00E676", font=("Arial", 12, "bold"))
+        cw, rh = (b3[2] - b3[0] - 20) / 3, (b3[3] - b3[1] - 50) / 12
         for idx, (ch, cd) in enumerate(TEXT_TO_MORSE.items()):
             r, c = idx % 12, idx // 12
-            tk.Label(grid, text=f"{ch}: {fmt(cd)}", font=("Arial", 11, "bold"), bg="#1E1E1E", fg=("#FFD600" if ch.isdigit() else "#E0E0E0"), anchor="w", width=(17 if c == 2 else 12)).grid(row=r, column=c, padx=5, pady=3)
+            self.canvas.create_text(b3[0] + 14 + c * cw, b3[1] + 48 + r * rh, anchor="w", text=f"{ch}: {fmt(cd)}", fill=("#FFD600" if ch.isdigit() else "#E8F5E9"), font=("Arial", 11, "bold"))
+
+        # شريط السرعة والأزرار
+        self.canvas.create_text(b2[0], h * 0.84, anchor="w", text=t["speed"], fill="#00E676", font=("Arial", 11, "bold"))
+        self.l_btn.place(relx=0.975, rely=0.025, anchor="ne")
+        self.scale.place(x=b2[0] + 115, y=int(h * 0.815), width=(b2[2] - b2[0] - 115))
+        self.u_btn.place(x=b2[0], y=int(h * 0.90))
+        self.c_btn.place(x=b2[0] + 150, y=int(h * 0.90))
+        self.p_btn.place(x=b2[2], y=int(h * 0.90), anchor="ne")
+
+    def on_pad_click(self, e):
+        x1, y1, x2, y2 = self.pad_rect
+        if x1 <= e.x <= x2 and y1 <= e.y <= y2:
+            self.down()
 
     def toggle_lang(self):
         self.lang = "en" if self.lang == "ar" else "ar"
         t = LANG[self.lang]
-        self.l_btn.config(text=t["btn"]); self.h_lbl.config(text=t["title"]); self.s_lbl.config(text=t["sub"])
-        self.pad.config(text=t["idle"]); self.u_btn.config(text=t["undo"]); self.c_btn.config(text=t["clear"])
-        self.p_btn.config(text=t["play"]); self.g_lbl.config(text=t["guide"])
+        self.l_btn.config(text=t["btn"]); self.u_btn.config(text=t["undo"])
+        self.c_btn.config(text=t["clear"]); self.p_btn.config(text=t["play"])
+        self.redraw()
+
+    def instant_send(self, e=None):
+        if self.morse:
+            self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = time.perf_counter(); self.refresh()
+        elif self.text and not self.text.endswith(" "):
+            self.text += " "; self.r_start = 0; self.refresh()
 
     def sp_down(self, e):
         if self.r_timer: self.root.after_cancel(self.r_timer); self.r_timer = None
@@ -133,36 +206,39 @@ class MorseMacApp:
 
     def down(self, e=None):
         if self.pressed: return
-        self.pressed, self.p_start = True, time.time()
-        self.pad.config(bg="#00C853", fg="#000000", text=LANG[self.lang]["dot"])
+        self.pressed, self.p_start = True, time.perf_counter()
+        self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=4)
+        self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["dot"], fill="#00E676")
 
     def up(self, e=None):
         self.r_timer = None
         if not self.pressed: return
-        self.pressed, now = False, time.time()
+        self.pressed, now = False, time.perf_counter()
         dur = (now - self.p_start) - (FILTER_MS / 1000.0)
         self.r_start = now
         sym = "." if dur < DASH_T else "-"
         subprocess.Popen(["afplay", DOT_W if sym == "." else DASH_W])
         self.morse += sym
-        self.pad.config(bg="#263238", fg="#ECEFF1", text=LANG[self.lang]["idle"])
+        self.canvas.itemconfig(self.pad_tint, outline="#00E676", width=2)
+        self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["idle"], fill="#E8F5E9")
         self.refresh()
 
     def loop(self):
-        if self.pressed and (time.time() - self.p_start) >= DASH_T:
-            self.pad.config(bg="#FF9100", fg="#000000", text=LANG[self.lang]["dash"])
+        now = time.perf_counter()
+        if self.pressed and (now - self.p_start) >= DASH_T:
+            self.canvas.itemconfig(self.pad_tint, outline="#FF9100", width=4)
+            self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["dash"], fill="#FF9100")
         elif not self.pressed and self.r_start > 0:
-            idle = time.time() - self.r_start
-            if self.morse and idle > LETTER_P:
-                self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = time.time(); self.refresh()
-            elif self.text and not self.text.endswith(" ") and idle > WORD_P:
+            idle = now - self.r_start
+            if self.morse and idle > self.letter_p:
+                self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = now; self.refresh()
+            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.5):
                 self.text += " "; self.r_start = 0; self.refresh()
-        self.root.after(10, self.loop)
+        self.root.after(4, self.loop)
 
     def refresh(self):
-        prev = f"  [{MORSE_DICT.get(self.morse, '?')}]" if self.morse else ""
-        self.m_lbl.config(text=f"Morse: {fmt(self.morse)}{prev}")
-        self.t_lbl.config(text=f"Text:  {self.text}")
+        self.canvas.itemconfig(self.m_txt, text=f"Morse: {fmt(self.morse)}")
+        self.canvas.itemconfig(self.t_txt, text=f"Text:  {self.text}")
 
     def undo(self):
         if self.morse: self.morse = ""
@@ -177,11 +253,11 @@ class MorseMacApp:
         if not txt: return
         def run():
             for ch in txt.upper():
-                if ch == " ": time.sleep(0.22)
+                if ch == " ": time.sleep(0.16)
                 elif ch in TEXT_TO_MORSE:
                     for s in TEXT_TO_MORSE[ch]:
-                        subprocess.run(["afplay", DOT_W if s == "." else DASH_W]); time.sleep(0.03)
-                    time.sleep(0.10)
+                        subprocess.run(["afplay", DOT_W if s == "." else DASH_W]); time.sleep(0.02)
+                    time.sleep(0.07)
         threading.Thread(target=run, daemon=True).start()
 
 root = tk.Tk()
