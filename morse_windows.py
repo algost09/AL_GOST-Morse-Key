@@ -29,9 +29,9 @@ DASH_T, LETTER_P = 0.12, 0.22
 LANG = {
     "ar": {
         "title": "AL_GOST | مفتاح شفرة مورس فائق السرعة (Windows)",
-        "sub": "ITU-R M.1677-1  •  ضغطة سريعة = ( • )   |   ضغطة خفيفة = ( ▬ )",
+        "sub": "ITU-R M.1677-1  •  [ SPACE ] للكتابة  |  [ Enter ] لإضافة مسافة يدوية",
         "btn": "English",
-        "idle": "اضغط على [ SPACE ] للكتابة الفورية (0ms)\n\nضغطة سريعة = نقطة ( • )   |   ضغطة خفيفة = شرطة ( ▬ )",
+        "idle": "اضغط [ SPACE ] للكتابة الفورية (ضغطة = • | مطولة = ▬)\n\nاضغط [ Enter ] لإضافة مسافة بين الكلمات بيدك",
         "dot": "نقطة ( • )", "dash": "شرطة ( ▬ ) جاهزة!",
         "undo": "حذف (Backspace)", "clear": "مسح الكل (C)",
         "play": "عزف مورس (S)", "guide": "دليل ITU-R M.1677-1 (حروف + أرقام + رموز)",
@@ -39,9 +39,9 @@ LANG = {
     },
     "en": {
         "title": "AL_GOST | Zero-Latency Morse Key (Windows)",
-        "sub": "ITU-R M.1677-1  •  Quick Tap = ( • )   |   Light Hold = ( ▬ )",
+        "sub": "ITU-R M.1677-1  •  [ SPACE ] Type  |  [ Enter ] Manual Space",
         "btn": "عربي",
-        "idle": "Press [ SPACE ] for zero-latency typing (0ms)\n\nQuick Tap = Dot ( • )   |   Light Hold = Dash ( ▬ )",
+        "idle": "Press [ SPACE ] for instant typing (Tap = • | Hold = ▬)\n\nPress [ Enter ] to add a space manually",
         "dot": "Dot ( • )", "dash": "Dash ( ▬ ) Ready!",
         "undo": "Undo (Backspace)", "clear": "Clear All (C)",
         "play": "Play Audio (S)", "guide": "ITU-R M.1677-1 Guide (All Symbols)",
@@ -49,7 +49,6 @@ LANG = {
     }
 }
 
-# توليد الصوت في الذاكرة مباشرة (RAM) لاستجابة فورية 0ms بدون أي ملفات مؤقتة
 def make_memory_cw_wav(dur, freq=840, vol=24500, sr=44100):
     tail = 0.045
     n_tone = int(sr * dur)
@@ -139,8 +138,8 @@ class MorseWindowsApp:
 
         self.root.bind("<KeyPress-space>", self.sp_press)
         self.root.bind("<KeyRelease-space>", self.sp_release)
-        self.root.bind("<Return>", self.instant_send)
-        self.root.bind("<Right>", self.instant_send)
+        self.root.bind("<Return>", self.add_space)
+        self.root.bind("<Right>", self.add_space)
         self.root.bind("<BackSpace>", lambda e: self.undo())
         self.root.bind("c", lambda e: self.clear()); self.root.bind("C", lambda e: self.clear())
         self.root.bind("s", lambda e: self.play_all()); self.root.bind("S", lambda e: self.play_all())
@@ -216,11 +215,13 @@ class MorseWindowsApp:
         self.c_btn.config(text=t["clear"]); self.p_btn.config(text=t["play"])
         self.redraw()
 
-    def instant_send(self, e=None):
+    def add_space(self, e=None):
         if self.morse:
-            self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = time.perf_counter(); self.refresh()
-        elif self.text and not self.text.endswith(" "):
-            self.text += " "; self.r_start = 0; self.refresh()
+            self.text += MORSE_DICT.get(self.morse, "?")
+            self.morse = ""
+        self.text += " "
+        self.r_start = 0
+        self.refresh()
 
     def sp_press(self, e):
         if self.rel_timer:
@@ -260,11 +261,11 @@ class MorseWindowsApp:
             self.canvas.itemconfig(self.pad_tint, outline="#FF9100", width=4)
             self.canvas.itemconfig(self.pad_txt, text=LANG[self.lang]["dash"], fill="#FF9100")
         elif not self.pressed and self.r_start > 0:
-            idle = now - self.r_start
-            if self.morse and idle > self.letter_p:
-                self.text += MORSE_DICT.get(self.morse, "?"); self.morse = ""; self.r_start = now; self.refresh()
-            elif self.text and not self.text.endswith(" ") and idle > (self.letter_p * 2.4):
-                self.text += " "; self.r_start = 0; self.refresh()
+            if self.morse and (now - self.r_start) > self.letter_p:
+                self.text += MORSE_DICT.get(self.morse, "?")
+                self.morse = ""
+                self.r_start = 0
+                self.refresh()
         self.root.after(2, self.loop)
 
     def refresh(self):
@@ -295,4 +296,3 @@ class MorseWindowsApp:
 root = tk.Tk()
 MorseWindowsApp(root)
 root.mainloop()
-
