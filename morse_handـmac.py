@@ -1,5 +1,5 @@
 import tkinter as tk
-import time, subprocess, wave, math, struct, threading, os
+import time, subprocess, wave, math, struct, threading, os, random
 
 try:
     from PIL import Image, ImageTk, ImageEnhance, ImageDraw
@@ -44,16 +44,47 @@ LANG = {
     }
 }
 
-def make_wav(fn, dur, freq=850, vol=26000, sr=44100):
-    n, f = int(sr * dur), int(sr * 0.003)
+# صوت مفتاح مورس النحاسي الاحترافي (840Hz + نقرة ميكانيكية + صدى راديو ناعم)
+def make_tiktok_cw_wav(fn, dur, freq=840, vol=24500, sr=44100):
+    tail = 0.045 if vol > 0 else 0.0
+    n_tone = int(sr * dur)
+    n_total = int(sr * (dur + tail))
+    fade = int(sr * 0.004)
+    click_len = int(sr * 0.005)
+    random.seed(42)
     with wave.open(fn, 'w') as wf:
         wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
-        for i in range(n):
-            env = i / f if i < f else ((n - i) / f if i > n - f else 1.0)
-            wf.writeframesraw(struct.pack('<h', int(vol * env * math.sin(6.28318 * freq * i / sr))))
+        for i in range(n_total):
+            t = i / sr
+            if i < n_tone:
+                if i < fade:
+                    env = i / fade
+                elif i > n_tone - fade:
+                    env = (n_tone - i) / fade
+                else:
+                    env = 1.0
+            else:
+                decay = (i - n_tone) / max(1, (n_total - n_tone))
+                env = 0.22 * ((1.0 - decay) ** 2.5)
 
-DOT_W, DASH_W, WARM_W = "morse_dot.wav", "morse_dash.wav", "morse_warm.wav"
-make_wav(DOT_W, 0.03); make_wav(DASH_W, 0.09); make_wav(WARM_W, 0.01, vol=0)
+            # نغمة الراديو الدافئة + توافقيات ناعمة
+            tone = math.sin(6.283185 * freq * t) + 0.12 * math.sin(6.283185 * (freq * 2) * t)
+            
+            # نقرة مفتاح التلغراف الميكانيكية عند الضغط والإفلات
+            click = 0.0
+            if i < click_len:
+                click = 0.35 * (1 - i / click_len) * math.sin(6.283185 * 2400 * t)
+            elif 0 <= (i - (n_tone - click_len)) < click_len:
+                pos = i - (n_tone - click_len)
+                click = 0.25 * (1 - pos / click_len) * math.sin(6.283185 * 1900 * t)
+
+            val = max(-32000, min(32000, int(vol * (env * tone + click))))
+            wf.writeframesraw(struct.pack('<h', val))
+
+DOT_W, DASH_W, WARM_W = "morse_tt_dit.wav", "morse_tt_dah.wav", "morse_tt_warm.wav"
+make_tiktok_cw_wav(DOT_W, 0.055)
+make_tiktok_cw_wav(DASH_W, 0.175)
+make_tiktok_cw_wav(WARM_W, 0.01, vol=0)
 subprocess.Popen(["afplay", WARM_W])
 
 fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
@@ -61,7 +92,7 @@ fmt = lambda c: " ".join(c).replace(".", "•").replace("-", "▬")
 class MorseMacApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("AL_GOST - Fast Glassmorphism Morse Key")
+        self.root.title("AL_GOST - Pro Glassmorphism Morse Key")
         w, h = 1100, 620
         x = (root.winfo_screenwidth() - w) // 2
         y = (root.winfo_screenheight() - h) // 2
@@ -250,11 +281,11 @@ class MorseMacApp:
         if not txt: return
         def run():
             for ch in txt.upper():
-                if ch == " ": time.sleep(0.15)
+                if ch == " ": time.sleep(0.18)
                 elif ch in TEXT_TO_MORSE:
                     for s in TEXT_TO_MORSE[ch]:
-                        subprocess.run(["afplay", DOT_W if s == "." else DASH_W]); time.sleep(0.02)
-                    time.sleep(0.06)
+                        subprocess.run(["afplay", DOT_W if s == "." else DASH_W]); time.sleep(0.03)
+                    time.sleep(0.08)
         threading.Thread(target=run, daemon=True).start()
 
 root = tk.Tk()
